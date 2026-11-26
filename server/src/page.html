@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<title>Samap Print</title>
+<style>
+  :root {
+    --ink: #1c2430; --muted: #6a7484; --line: #e3e7ee; --bg: #f4f6f9; --card: #fff;
+    --brand: #1f3a5f; --brand2: #2f6fb0; --ok: #1f8a4c; --warn: #b7791f; --bad: #c0392b;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  header { background: var(--brand); color: #fff; padding: 18px 18px 54px; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .2px; }
+  header p { margin: 4px 0 0; opacity: .8; font-size: 14px; }
+  main { max-width: 560px; margin: -40px auto 40px; padding: 0 14px; }
+  .card { background: var(--card); border-radius: var(--radius); padding: 16px;
+          box-shadow: 0 1px 3px rgba(20,30,50,.08); margin-bottom: 14px; }
+  .status { display: flex; gap: 12px; align-items: center; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #aab; flex: none; }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+  .status b { display: block; } .status small { color: var(--muted); }
+  label.drop { display: block; border: 2px dashed #c6cfdb; border-radius: var(--radius);
+               padding: 22px; text-align: center; cursor: pointer; color: var(--muted); }
+  label.drop.has { border-style: solid; border-color: var(--brand2); color: var(--ink); }
+  label.drop input { display: none; }
+  #preview { max-width: 100%; max-height: 260px; border-radius: 8px; margin-top: 10px; display: none; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600;
+       text-transform: uppercase; letter-spacing: .6px; }
+  .row { margin: 14px 0; }
+  .row > span { display: block; font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+  .seg { display: flex; background: var(--bg); border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; border: 0; background: transparent; padding: 10px 6px; border-radius: 8px;
+                font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
+  .seg button.on { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; color: var(--brand); }
+  .seg button:disabled { opacity: .35; cursor: not-allowed; }
+  .stepper { display: flex; align-items: center; gap: 12px; }
+  .stepper button { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line);
+                    background: #fff; font-size: 22px; cursor: pointer; }
+  .stepper output { min-width: 24px; text-align: center; font-size: 20px; font-weight: 600; }
+  input[type=text], input[type=password] { width: 100%; padding: 12px; border: 1px solid var(--line);
+       border-radius: 10px; font: inherit; }
+  .go { width: 100%; padding: 15px; border: 0; border-radius: 12px; background: var(--brand2);
+        color: #fff; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
+  .go:disabled { background: #9db3cc; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 10px; display: none; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--brand2); transition: width .2s; }
+  .msg { margin-top: 10px; font-size: 14px; }
+  .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
+  .job { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .job:first-of-type { border-top: 0; }
+  .job .n { font-weight: 600; word-break: break-all; }
+  .job small { color: var(--muted); display: block; }
+  .tag { font-size: 13px; padding: 3px 9px; border-radius: 99px; white-space: nowrap; align-self: flex-start;
+         background: #eef1f5; }
+  .tag.done { background: #e3f4ea; color: var(--ok); } .tag.failed { background: #fbe9e7; color: var(--bad); }
+  .tag.printing, .tag.claimed { background: #e7f0fa; color: var(--brand2); }
+  .link { background: none; border: 0; color: var(--brand2); font: inherit; font-size: 13px; padding: 0; cursor: pointer; }
+  #login { display: none; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Samap Print</h1>
+  <p>Send a photo or PDF to the printer from anywhere</p>
+</header>
+<main>
+  <section class="card" id="login">
+    <h2>Enter PIN</h2>
+    <input type="password" id="pin" inputmode="numeric" autocomplete="current-password" placeholder="PIN">
+    <div class="row"><button class="go" id="pinGo">Continue</button></div>
+    <div class="msg bad" id="pinMsg"></div>
+  </section>
+
+  <div id="app" style="display:none">
+    <section class="card status">
+      <div class="dot" id="dot"></div>
+      <div><b id="stTitle">Checking printer…</b><small id="stSub"></small></div>
+    </section>
+
+    <section class="card">
+      <h2>File</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*,application/pdf">
+        <div id="dropText">Tap to choose a photo or PDF</div>
+        <img id="preview" alt="">
+      </label>
+
+      <div class="row">
+        <span>Colour</span>
+        <div class="seg" data-name="mode">
+          <button data-v="color" class="on">Colour</button>
+          <button data-v="bw">Black &amp; white</button>
+          <button data-v="sepia">Brown</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <span>Copies</span>
+        <div class="stepper">
+          <button id="minus" aria-label="Fewer">−</button>
+          <output id="copies">1</output>
+          <button id="plus" aria-label="More">+</button>
+        </div>
+      </div>
+
+      <div class="row" id="pagesRow" style="display:none">
+        <span>Pages</span>
+        <input type="text" id="pages" placeholder="All pages  (or e.g. 1-3, 5)" inputmode="numeric">
+      </div>
+
+      <div class="row">
+        <span>Paper</span>
+        <div class="seg" data-name="paper">
+          <button data-v="A4" class="on">A4</button>
+          <button data-v="A5">A5</button>
+          <button data-v="4x6">Photo 4×6</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <span>Quality</span>
+        <div class="seg" data-name="quality">
+          <button data-v="draft">Draft</button>
+          <button data-v="normal" class="on">Normal</button>
+          <button data-v="high">Fine</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <span>Size on paper</span>
+        <div class="seg" data-name="fit">
+          <button data-v="fit" class="on">Fit whole page</button>
+          <button data-v="fill">Fill page (crop)</button>
+        </div>
+      </div>
+
+      <button class="go" id="send" disabled>Print</button>
+      <div class="bar" id="bar"><i></i></div>
+      <div class="msg" id="sendMsg"></div>
+    </section>
+
+    <section class="card">
+      <h2>Recent prints</h2>
+      <div id="jobs"><small style="color:var(--muted)">Nothing yet</small></div>
+    </section>
+    <p class="hint" style="text-align:center"><button class="link" id="logout">Change PIN</button></p>
+  </div>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let PIN = "";
+  try { PIN = localStorage.getItem("samap_pin") || ""; } catch (_) {}
+  const state = { mode: "color", paper: "A4", quality: "normal", fit: "fit", copies: 1, file: null };
+
+  const REASONS = {
+    "media-jam": "Paper jam - ask B to remove the stuck paper",
+    "media-empty": "No paper - ask B to add paper",
+    "media-needed": "No paper - ask B to add paper",
+    "door-open": "Printer cover is open",
+    "cover-open": "Printer cover is open",
+    "marker-supply-empty": "Ink is empty",
+    "marker-supply-low": "Ink is low",
+    "toner-empty": "Toner is empty",
+    "input-tray-missing": "Paper tray is missing",
+    "offline": "Printer is offline",
+    "paused": "Printer is paused",
+  };
+  const STATE_LABEL = { queued: "Waiting", claimed: "Sent to phone", printing: "Printing…",
+                        done: "Printed ✓", failed: "Failed", canceled: "Cancelled" };
+
+  function api(path, opts = {}) {
+    opts.headers = Object.assign({ "x-pin": PIN }, opts.headers || {});
+    return fetch(path, opts).then(async (r) => {
+      const data = await r.json().catch(() => ({}));
+      if (r.status === 401) { showLogin("Wrong PIN"); throw new Error("Wrong PIN"); }
+      if (!r.ok) throw new Error(data.error || ("Error " + r.status));
+      return data;
+    });
+  }
+
+  // ---------- login ----------
+  function showLogin(msg) {
+    $("app").style.display = "none"; $("login").style.display = "block";
+    $("pinMsg").textContent = msg || "";
+  }
+  $("pinGo").onclick = () => {
+    PIN = $("pin").value.trim();
+    api("/api/status").then((d) => {
+      try { localStorage.setItem("samap_pin", PIN); } catch (_) {}
+      $("login").style.display = "none"; $("app").style.display = "block"; render(d);
+    }).catch(() => {});
+  };
+  $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pinGo").click(); });
+  $("logout").onclick = () => { try { localStorage.removeItem("samap_pin"); } catch (_) {} PIN = ""; showLogin(""); };
+
+  // ---------- options ----------
+  document.querySelectorAll(".seg").forEach((seg) => {
+    seg.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      e.preventDefault();
+      seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+      state[seg.dataset.name] = b.dataset.v;
+      if (seg.dataset.name === "mode") $("preview").style.filter =
+        b.dataset.v === "bw" ? "grayscale(1)" : b.dataset.v === "sepia" ? "sepia(1)" : "none";
+    });
+  });
+  $("minus").onclick = (e) => { e.preventDefault(); state.copies = Math.max(1, state.copies - 1); $("copies").value = state.copies; };
+  $("plus").onclick = (e) => { e.preventDefault(); state.copies = Math.min(20, state.copies + 1); $("copies").value = state.copies; };
+
+  $("file").onchange = () => {
+    const f = $("file").files[0];
+    state.file = f || null;
+    $("sendMsg").textContent = "";
+    if (!f) return;
+    const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+    $("drop").classList.add("has");
+    $("dropText").textContent = f.name + "  (" + (f.size / 1048576).toFixed(1) + " MB)";
+    $("pagesRow").style.display = isPdf ? "block" : "none";
+    const sepiaBtn = document.querySelector('[data-name=mode] [data-v=sepia]');
+    sepiaBtn.disabled = isPdf;
+    if (isPdf && state.mode === "sepia") document.querySelector('[data-name=mode] [data-v=color]').click();
+    const img = $("preview");
+    if (!isPdf) { img.src = URL.createObjectURL(f); img.style.display = "block"; }
+    else { img.style.display = "none"; }
+    $("send").disabled = false;
+  };
+
+  // Resize + recolour photos in the browser so the phone and printer get small, ready files.
+  async function preparePhoto(file, mode) {
+    const MAX = 2400;
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch (_) {
+      bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i);
+        i.onerror = () => rej(new Error("This photo type can't be opened. Try a JPG.")); i.src = URL.createObjectURL(file); });
+    }
+    const w0 = bmp.width, h0 = bmp.height, k = Math.min(1, MAX / Math.max(w0, h0));
+    const w = Math.round(w0 * k), h = Math.round(h0 * k);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
+    g.drawImage(bmp, 0, 0, w, h);
+    if (mode !== "color") {
+      const d = g.getImageData(0, 0, w, h), p = d.data;
+      for (let i = 0; i < p.length; i += 4) {
+        const r = p[i], gg = p[i + 1], b = p[i + 2];
+        if (mode === "bw") {
+          const y = 0.299 * r + 0.587 * gg + 0.114 * b; p[i] = p[i + 1] = p[i + 2] = y;
+        } else {
+          p[i] = Math.min(255, 0.393 * r + 0.769 * gg + 0.189 * b);
+          p[i + 1] = Math.min(255, 0.349 * r + 0.686 * gg + 0.168 * b);
+          p[i + 2] = Math.min(255, 0.272 * r + 0.534 * gg + 0.131 * b);
+        }
+      }
+      g.putImageData(d, 0, 0);
+    }
+    const blob = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.9));
+    const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+    return new File([blob], name, { type: "image/jpeg" });
+  }
+
+  $("send").onclick = async (e) => {
+    e.preventDefault();
+    const f = state.file; if (!f) return;
+    const msg = $("sendMsg"); msg.className = "msg"; msg.textContent = "Preparing…";
+    $("send").disabled = true;
+    try {
+      const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+      const upload = isPdf ? new File([f], f.name, { type: "application/pdf" }) : await preparePhoto(f, state.mode);
+      if (upload.size > 20 * 1048576) throw new Error("File is bigger than 20 MB");
+      const options = {
+        color: state.mode === "bw" ? "monochrome" : "color",
+        effect: state.mode === "bw" ? "gray" : state.mode === "sepia" ? "sepia" : "none",
+        copies: state.copies, pages: isPdf ? $("pages").value : "",
+        paper: state.paper, quality: state.quality, fit: state.fit,
+      };
+      const fd = new FormData();
+      fd.append("file", upload); fd.append("options", JSON.stringify(options));
+      await new Promise((res, rej) => {
+        const x = new XMLHttpRequest();
+        x.open("POST", "/api/jobs"); x.setRequestHeader("x-pin", PIN);
+        $("bar").style.display = "block";
+        x.upload.onprogress = (ev) => { if (ev.lengthComputable) $("bar").firstElementChild.style.width = (100 * ev.loaded / ev.total) + "%"; };
+        x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch (_) {}
+          x.status < 300 ? res(d) : rej(new Error(d.error || ("Error " + x.status))); };
+        x.onerror = () => rej(new Error("No internet connection"));
+        msg.textContent = "Uploading…"; x.send(fd);
+      });
+      msg.className = "msg ok"; msg.textContent = "Sent! It will print in a few seconds.";
+      $("file").value = ""; state.file = null; $("drop").classList.remove("has");
+      $("dropText").textContent = "Tap to choose a photo or PDF"; $("preview").style.display = "none";
+      $("pagesRow").style.display = "none"; $("pages").value = "";
+      refresh();
+    } catch (err) {
+      msg.className = "msg bad"; msg.textContent = err.message; $("send").disabled = false;
+    } finally {
+      setTimeout(() => { $("bar").style.display = "none"; $("bar").firstElementChild.style.width = "0"; }, 600);
+    }
+  };
+
+  // ---------- status ----------
+  function ago(ms) { const s = Math.round(ms / 1000); return s < 60 ? s + "s ago" : Math.round(s / 60) + " min ago"; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  function render(d) {
+    const dev = d.device, dot = $("dot");
+    if (!dev) { dot.className = "dot bad"; $("stTitle").textContent = "Printer phone never connected";
+      $("stSub").textContent = "Install the app on B's phone and press Start"; }
+    else if (!dev.online) { dot.className = "dot bad"; $("stTitle").textContent = "Printer phone is offline";
+      $("stSub").textContent = "Last seen " + ago(d.now - dev.lastSeen) + " — ask B to turn on hotspot / open the app. Your prints will wait."; }
+    else if (!dev.printer) { dot.className = "dot warn"; $("stTitle").textContent = "Phone online, printer not found";
+      $("stSub").textContent = "Ask B to switch the printer on (it must join his hotspot)"; }
+    else {
+      const bad = dev.reasons.map((r) => r.replace(/-(error|warning|report)$/, "")).find((r) => REASONS[r] && !/low/.test(r));
+      if (bad) { dot.className = "dot warn"; $("stTitle").textContent = REASONS[bad]; $("stSub").textContent = dev.printer; }
+      else { dot.className = "dot ok"; $("stTitle").textContent = "Printer ready";
+        $("stSub").textContent = dev.printer + (dev.printerState === "processing" ? " · printing now" : ""); }
+    }
+    const list = $("jobs");
+    if (!d.jobs.length) { list.innerHTML = '<small style="color:var(--muted)">Nothing yet</small>'; return; }
+    list.innerHTML = d.jobs.map((j) => {
+      const o = j.options, bits = [o.copies + (o.copies > 1 ? " copies" : " copy"),
+        o.effect === "sepia" ? "brown" : o.color === "monochrome" ? "B&W" : "colour", o.paper];
+      const act = j.state === "queued" ? `<button class="link" data-c="${j.id}">Cancel</button>`
+        : j.state === "failed" ? `<button class="link" data-r="${j.id}">Retry</button>` : "";
+      return `<div class="job"><div><div class="n">${esc(j.filename)}</div>
+        <small>${bits.join(" · ")} · ${ago(d.now - j.created)}</small>
+        ${j.message && j.state !== "done" ? `<small>${esc(j.message)}</small>` : ""} ${act}</div>
+        <span class="tag ${j.state}">${STATE_LABEL[j.state] || j.state}</span></div>`;
+    }).join("");
+  }
+  $("jobs").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const id = b.dataset.c || b.dataset.r;
+    api(`/api/jobs/${id}/${b.dataset.c ? "cancel" : "retry"}`, { method: "POST" })
+      .then(refresh).catch((err) => alert(err.message));
+  });
+
+  function refresh() { if (PIN) api("/api/status").then(render).catch(() => {}); }
+
+  if (PIN) { $("app").style.display = "block"; refresh(); } else showLogin("");
+  setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+})();
+</script>
+</body>
+</html>

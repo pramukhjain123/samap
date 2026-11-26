@@ -1,0 +1,22 @@
+name = "samap-print"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# Created by:  npx wrangler d1 create samap
+[[d1_databases]]
+binding = "DB"
+database_name = "samap"
+database_id = "PUT_YOUR_D1_DATABASE_ID_HERE"
+
+# Created by:  npx wrangler kv namespace create FILES
+[[kv_namespaces]]
+binding = "FILES"
+id = "PUT_YOUR_KV_NAMESPACE_ID_HERE"
+
+# Cleans up old files and jobs every 6 hours.
+[triggers]
+crons = ["0 */6 * * *"]
+
+# Secrets (NOT in this file):
+#   npx wrangler secret put PRINT_PIN      -> PIN person A types on the website
+#   npx wrangler secret put DEVICE_TOKEN   -> long random key typed once into B's phone app
